@@ -1,13 +1,17 @@
 """The shared adjoint formulas, checked against autograd in double precision.
 
-Every fused kernel in this repo differentiates the *recurrence* rather than the
-composed Moebius map -- see docs/implementations.md. That makes the whole
-backward two reverse affine recurrences carrying one scalar each, and it is why
-these gradients are exact where the cuda_v2_* ones are not.
+The scalar backwards differentiate the *recurrence* rather than the composed
+Moebius map. That makes the whole backward two reverse affine recurrences
+carrying one scalar each, and it is why such gradients are exact where the
+legacy cuda_v2_* ones are not (see ``kla.ops.accuracy``).
 
-The kernels that implement it (``chunk_kla_scan.metal``,
-``kla.ops.kernels.triton.kla_scan_bwd``, and the CUDA cells) need a GPU to run.
-The *formulas* do not, so they are pinned here, on CPU, in float64. Two of them
+On main, the scalar backwards are the triton reverse scan
+(``kla.ops.kernels.triton.tiled_mobius_scan``), the CUDA v3 backward
+(``kla.ops.cuda_backend``) and the fused MPS backward (``kla.ops.mps_backend``).
+They have not been checked line by line against the formulas below. They need a
+GPU to run; the *formulas* do not, so they are pinned here, on CPU, in float64.
+``test_forward_matches_kla_scan_reference`` ties this file's forward to the
+package's own reference, so the formulas are the ones kla ships. Two of them
 carry the whole design and are the ones worth stating outright:
 
 1. ``alpha_t . eta_{t-1} = eta_t - r_t``
@@ -149,6 +153,47 @@ def _manual_bwd(msi, si, k, q, a, p, lam0, eta0, dy, dyv, dlam_fin, deta_fin, pr
     dlam0 = (a2 / (den0 * den0)) * nu_lam - eta0 * (p / den0) * (alpha0 * nu_eta)
     deta0 = alpha0 * nu_eta
     return dmsi, dsi, dk, dq, da, dp, dlam0, deta0
+
+
+@pytest.mark.parametrize("prior", [False, True])
+@pytest.mark.parametrize("L", [1, 5, 23])
+def test_forward_matches_kla_scan_reference(prior, L):
+    """This file's private forward is kla's reference scan, so the adjoint
+    formulas pinned here are those of the shipped recurrence (msi = v * lambda_v,
+    si = lambda_v)."""
+    from kla.ops.kla_ops import KLAState, kla_scan_reference
+
+    torch.manual_seed(0)
+    B, M, S = 2, 3, 4
+    v = torch.randn(B, L, M).double()
+    lambda_v = (torch.rand(B, L, M) + 0.5).double()
+    k = (torch.randn(B, L, S) * 0.5).double()
+    q = (torch.randn(B, L, S) * 0.5).double()
+    a = (torch.rand(M, S) * 0.5 + 0.4).double()
+    p = (torch.rand(M, S) * 0.05 + 0.01).double()
+    lam0 = (torch.rand(B, M, S) + 0.5).double()
+    eta0 = (torch.randn(B, M, S) * 0.3).double()
+
+    y, yv, lam, eta = _fwd(v * lambda_v, lambda_v, k, q, a, p, lam0, eta0, prior)
+    y_ref, yv_ref, state = kla_scan_reference(
+        v,
+        lambda_v,
+        k,
+        q,
+        a,
+        p,
+        initial_state=KLAState(lam=lam0, eta=eta0),
+        decode_from_prior=prior,
+    )
+    pairs = [
+        ("y", y, y_ref),
+        ("y_var", yv, yv_ref),
+        ("lam", lam, state.lam),
+        ("eta", eta, state.eta),
+    ]
+    for name, got, ref in pairs:
+        assert got.dtype == ref.dtype == torch.float64, name
+        torch.testing.assert_close(got, ref, rtol=1e-12, atol=1e-12, msg=name)
 
 
 @pytest.mark.parametrize("prior", [False, True])
