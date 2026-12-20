@@ -16,7 +16,7 @@ def test_accuracy_rule():
 
 @pytest.mark.parametrize('backend,status', [
     ('cuda_v2_2', 'KNOWN FAIL'), ('cuda_v2_1', 'KNOWN FAIL'),
-    ('cuda_v3', 'FAIL'), ('cuda_v3_fast', 'FAIL'), ('cuda', 'FAIL'),
+    ('cuda_fused_chunk', 'FAIL'), ('cuda', 'FAIL'),
 ])
 def test_gradient_error_is_never_a_pass(monkeypatch, backend, status):
     import kla.ops

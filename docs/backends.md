@@ -2,6 +2,9 @@
 
 The KLA layer is one algorithm with several implementations of its core scan.
 By default `auto` is selected for the backend which tries to pick a performant option.
+Each implementation is named `<backend>_<fusion>_<implementation>`; see
+[implementations.md](implementations.md) for the scheme, the full list and the
+names used before 0.2.0.
 
 ## Overview
 
@@ -27,8 +30,8 @@ substantially reducing training memory use.
 On an NVIDIA GPU, `auto` should select this backend and it should not require additional setup.
 
 `triton` takes a single fused kernel when nothing needs an adjoint and tiled
-forward+backward scans otherwise. `triton_fused` and `triton_composed` pin one
-each, so a config can name the kernels rather than depend on whether autograd
+forward+backward scans otherwise. `triton_fused_chunk` and
+`triton_unfused_chunk` pin one each, so a config can name the kernels rather than depend on whether autograd
 happened to be recording.
 
 ### CUDA
@@ -54,11 +57,12 @@ materializing the full state history.
 Requires: Apple silicon GPU. The Metal shaders are compiled on first use by
 `torch.mps.compile_shader`.
 
-`mps` is `mps_fused`: one kernel each way, exact gradients, state carried in and
-out. `mps_tiled` pins a forward-only kernel that parallelises over time instead
-- ~2x faster for batch-1 prefill on a narrow model, ~2.5x slower once the
-default has enough threads. `mps_composed` pins the triton-shaped scan kernels;
-it is far slower, and exists for `d_state` past the fused ceiling.
+`mps` is `mps_fused_recurrent`: one kernel each way, exact gradients, state
+carried in and out. `mps_fused_chunk` pins a forward-only kernel that
+parallelises over time instead - ~2x faster for batch-1 prefill on a narrow
+model, ~2.5x slower once the default has enough threads.
+`mps_unfused_recurrent` pins the triton-shaped scan kernels; it is far slower,
+and exists for `d_state` past the fused ceiling.
 
 
 ## Installing
@@ -142,7 +146,7 @@ export CXX=/path/to/g++
 Verify compilation and forward/gradient accuracy:
 
 ```bash
-python -m kla --test-backends cuda_v3_fast
+python -m kla --test-backends cuda_fused_chunk
 ```
 
 The first run takes longer to compile; subsequent runs reuse the build cache.
@@ -184,9 +188,8 @@ Every backend is checked against `kla.ops.kla_scan_reference`,
 a simple sequential implementation.
 
 The default CUDA backend uses v3 with corrected scalar backward gradients and
-chunk-boundary propagation. `cuda_v3_fast` pins this build; `cuda_v3` uses the
-same source without fast math. Float32 results agree within numerical tolerances,
-not bit-for-bit. Legacy `cuda_v2_2` and `cuda_v2_1` retain gradient errors and
+chunk-boundary propagation, built with fast math; `cuda_fused_chunk` pins it.
+Float32 results agree within numerical tolerances, not bit-for-bit. Legacy `cuda_v2_2` and `cuda_v2_1` retain gradient errors and
 remain available for reproducing earlier runs.
 
 Accuracy checks share `max_abs_error <= 2e-5 + 2e-4 * max_abs_reference`

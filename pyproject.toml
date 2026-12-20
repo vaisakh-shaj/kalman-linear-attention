@@ -1,6 +1,6 @@
 [project]
 name = "kla"
-version = "0.1.0"
+version = "0.2.0"
 description = "Kalman Linear Attention (KLA): a linear-attention layer that runs an exact parallel Kalman filter, propagating uncertainty through a non-linear recurrence to give explicit per-channel uncertainty alongside every output."
 readme = "readme.md"
 requires-python = ">=3.10"

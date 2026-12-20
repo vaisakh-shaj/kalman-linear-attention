@@ -12,22 +12,23 @@ from typing import Literal, Optional, Union
 
 # Every value except "auto" names one implementation and runs exactly it. Where
 # a device has more than one, the bare device name is the sensible default over
-# them and the rest pin a specific kernel -- see KLAConfig.backend.
+# them and "<backend>_<fusion>_<implementation>" names pin a specific kernel --
+# see KLAConfig.backend and docs/implementations.md.
 Backend = Literal[
     "auto",
     "torch",
+    "torch_unfused_pscan",
     "triton",
-    "triton_fused",
-    "triton_composed",
+    "triton_fused_chunk",
+    "triton_unfused_chunk",
     "cuda",
-    "cuda_v3",
-    "cuda_v3_fast",
+    "cuda_fused_chunk",
     "cuda_v2_2",
     "cuda_v2_1",
     "mps",
-    "mps_fused",
-    "mps_tiled",
-    "mps_composed",
+    "mps_fused_recurrent",
+    "mps_fused_chunk",
+    "mps_unfused_recurrent",
 ]
 ScanImpl = Literal["auto", "associative", "doubling", "sequential"]
 MobiusImpl = Literal["linear", "log"]
@@ -185,11 +186,14 @@ class KLAConfig:
 
     "auto" reads the device and nothing else: triton on CUDA, Metal on Apple
     silicon, torch otherwise. CUDA JIT kernels remain opt-in; "cuda" selects
-    v3 with fast math and corrected backward gradients.
+    v3 (cuda_fused_chunk) with fast math and corrected backward gradients.
 
     Every other value pins a code path. "torch", "triton", "cuda" and "mps" are
-    the default implementation of their family; a "<family>_<impl>" name pins an
-    exact one -- see docs/backends.md and :func:`kla.ops.kla_scan`."""
+    the default implementation of their family; a
+    "<backend>_<fusion>_<implementation>" name such as "mps_fused_recurrent" pins
+    an exact one -- see docs/implementations.md and :func:`kla.ops.kla_scan`.
+    The pre-0.2.0 names ("triton_fused", "cuda_v3_fast", "mps_tiled", ...) were
+    renamed; an old one raises an error naming its replacement."""
 
     scan_impl: ScanImpl = "auto"
     """Parallel-scan implementation used by the torch backend.

@@ -12,6 +12,7 @@ import pytest
 import torch
 
 from kla.ops import KLAState, init_state, kla_scan, kla_scan_reference
+from kla.ops.kla_ops import RENAMED_BACKENDS
 
 from kla.ops.accuracy import ATOL, RTOL, INPUT_NAMES, AccuracyMismatch, detail, metrics
 
@@ -57,7 +58,7 @@ PROFILES = {
                 returns_state=False,
                 supports_initial_state=False,
             )
-            for name in ("cuda", "cuda_v3", "cuda_v3_fast")
+            for name in ("cuda", "cuda_fused_chunk")
         ],
         Profile(
             "cuda_v2_2",
@@ -73,11 +74,11 @@ PROFILES = {
         ),
         # Both Metal strategies check every input gradient.
         Profile(
-            "mps_fused",
+            "mps_fused_recurrent",
             scan_form=_LANE_FORM,
         ),
         Profile(
-            "mps_composed",
+            "mps_unfused_recurrent",
             scan_form=_LANE_FORM,
         ),
     ]
@@ -663,8 +664,8 @@ def test_mps_strategies_agree(L):
     """
     inputs = make_inputs("mps", L=L)
     with torch.no_grad():
-        yf, vf, sf = kla_scan(*inputs, backend="mps_fused")
-        yc, vc, sc = kla_scan(*inputs, backend="mps_composed")
+        yf, vf, sf = kla_scan(*inputs, backend="mps_fused_recurrent")
+        yc, vc, sc = kla_scan(*inputs, backend="mps_unfused_recurrent")
     torch.testing.assert_close(yf, yc, atol=5e-5, rtol=5e-5)
     torch.testing.assert_close(vf, vc, atol=5e-5, rtol=5e-5)
     torch.testing.assert_close(sf.lam, sc.lam, atol=1e-4, rtol=1e-4)
@@ -673,13 +674,13 @@ def test_mps_strategies_agree(L):
     # The tiled forward reaches the same numbers a third way -- composing the
     # maps rather than applying them -- so it gets a looser budget.
     with torch.no_grad():
-        yt, vt, st = kla_scan(*inputs, backend="mps_tiled")
+        yt, vt, st = kla_scan(*inputs, backend="mps_fused_chunk")
     torch.testing.assert_close(yt, yf, atol=1e-3, rtol=1e-3)
     torch.testing.assert_close(vt, vf, atol=1e-3, rtol=1e-3)
     torch.testing.assert_close(st.lam, sf.lam, atol=1e-3, rtol=1e-3)
 
     grads = []
-    for backend in ("mps_fused", "mps_composed"):
+    for backend in ("mps_fused_recurrent", "mps_unfused_recurrent"):
         inputs = make_inputs("mps", L=L, requires_grad=True)
         y, y_var, _ = kla_scan(*inputs, backend=backend)
         (y.square().sum() + y_var.sum()).backward()
@@ -734,7 +735,7 @@ TILE = 128  # ROWS * ITEMS at d_state=16: the tiled kernel's timesteps per pass
 @needs_mps
 @pytest.mark.parametrize("L", [1, 7, TILE - 1, TILE, TILE + 1, 2 * TILE, 300])
 @pytest.mark.parametrize("S", [1, 3, 16, 32, 64])
-def test_mps_tiled_forward(L, S):
+def test_mps_fused_chunk_forward(L, S):
     """The time-parallel forward, across every position relative to a tile.
 
     This kernel is the one that splits a tile of timesteps across a threadgroup
@@ -749,7 +750,7 @@ def test_mps_tiled_forward(L, S):
     refs = tuple(t.cpu() for t in inputs)
 
     with torch.no_grad():
-        y, y_var, state = kla_scan(*inputs, backend="mps_tiled")
+        y, y_var, state = kla_scan(*inputs, backend="mps_fused_chunk")
     y_ref, y_var_ref, ref_state = kla_scan_reference(*refs)
 
     torch.testing.assert_close(y.cpu(), y_ref, atol=5e-4, rtol=5e-4)
@@ -759,20 +760,20 @@ def test_mps_tiled_forward(L, S):
 
 
 @needs_mps
-def test_mps_tiled_refuses_to_train():
+def test_mps_fused_chunk_refuses_to_train():
     """Forward-only, and it must say so rather than return a detached answer.
 
-    ``triton_fused`` has the same contract for the same reason. A silent
+    ``triton_fused_chunk`` has the same contract for the same reason. A silent
     fallback would be worse than the error: you would train against a different
     kernel than the one you named.
     """
     inputs = make_inputs("mps", requires_grad=True)
     with pytest.raises(NotImplementedError, match="forward-only"):
-        kla_scan(*inputs, backend="mps_tiled")
+        kla_scan(*inputs, backend="mps_fused_chunk")
 
     # ...but inference on the same tensors is fine.
     with torch.no_grad():
-        y, _, _ = kla_scan(*inputs, backend="mps_tiled")
+        y, _, _ = kla_scan(*inputs, backend="mps_fused_chunk")
     assert torch.isfinite(y).all()
 
 
@@ -807,20 +808,20 @@ def test_mps_auto_does_not_route_around_the_d_state_ceiling():
     """ "auto" resolves on the device alone, so a limit surfaces as an error.
 
     ``d_state`` past the fused kernels' cap is the one request they do not
-    cover, and ``mps_composed`` does -- but swapping it in silently would make
-    the kernels a run used a function of its inputs. So the refusal names the
+    cover, and ``mps_unfused_recurrent`` does -- but swapping it in silently would
+    make the kernels a run used a function of its inputs. So the refusal names the
     backend that works and leaves the choice to the caller, and the message is
     the whole user interface for it.
     """
     from kla.ops.kernels.mps import MAX_DSTATE
 
     wide = make_inputs("mps", B=1, L=8, M=2, S=MAX_DSTATE + 1)
-    for backend in ("auto", "mps", "mps_fused"):
+    for backend in ("auto", "mps", "mps_fused_recurrent"):
         with pytest.raises(NotImplementedError, match="d_state") as excinfo:
             kla_scan(*wide, backend=backend)
-        assert "mps_composed" in str(excinfo.value)
+        assert "mps_unfused_recurrent" in str(excinfo.value)
 
-    y, y_var, _ = kla_scan(*wide, backend="mps_composed")
+    y, y_var, _ = kla_scan(*wide, backend="mps_unfused_recurrent")
     y_ref, y_var_ref, _ = kla_scan_reference(*(t.cpu() for t in wide))
     torch.testing.assert_close(y.cpu(), y_ref, atol=5e-4, rtol=5e-4)
     torch.testing.assert_close(y_var.cpu(), y_var_ref, atol=5e-4, rtol=5e-4)
@@ -860,13 +861,14 @@ def test_mps_widens_low_precision_inputs(backend, dtype):
 
 COVERED_ELSEWHERE = {
     # Aliases of a profiled entry: same kernels, so parity is already asserted.
-    "mps": "alias of the profiled mps_fused",
+    "torch_unfused_pscan": "alias of the profiled torch",
+    "mps": "alias of the profiled mps_fused_recurrent",
     # Forward-only, so it cannot take the shared backward test.
-    "mps_tiled": "forward-only; covered by the tiled-kernel tests above",
-    "triton": "picks triton_fused or triton_composed by grad mode",
-    "triton_composed": "the path profiled 'triton' takes under grad",
+    "mps_fused_chunk": "forward-only; covered by the tiled-kernel tests above",
+    "triton": "picks triton_fused_chunk or triton_unfused_chunk by grad mode",
+    "triton_unfused_chunk": "the path profiled 'triton' takes under grad",
     # Forward-only, so it cannot take the shared backward test.
-    "triton_fused": "forward-only; covered by the fused-kernel tests above",
+    "triton_fused_chunk": "forward-only; covered by the fused-kernel tests above",
 }
 
 
@@ -883,3 +885,49 @@ def test_every_backend_is_covered():
         f"backend(s) {unaccounted} have no parity coverage: add a Profile, or a "
         "COVERED_ELSEWHERE entry saying which test covers them"
     )
+
+
+# ------------------------------------------------------------- backend names
+#
+# 0.2.0 renamed the kernels to "<backend>_<fusion>_<implementation>". These run
+# on CPU: they check the names, not the kernels, which the tests above cover.
+
+
+@pytest.mark.parametrize("old", sorted(RENAMED_BACKENDS))
+def test_renamed_backend_names_the_replacement(old):
+    """An old name fails loudly, and the error says what to write instead."""
+    new = RENAMED_BACKENDS[old]
+    with pytest.raises(ValueError, match=f"renamed to '{new}'"):
+        kla_scan(*make_inputs("cpu"), backend=old)
+
+
+def test_renamed_names_point_at_current_ones():
+    """No old name is still live, and every replacement exists."""
+    from kla.ops import backend_names
+
+    names = set(backend_names())
+    assert not names & set(RENAMED_BACKENDS)
+    assert set(RENAMED_BACKENDS.values()) <= names
+
+
+def test_config_literal_matches_the_dispatcher():
+    """``KLAConfig.backend``'s Literal is written by hand; it must not drift."""
+    import typing
+
+    from kla.configs import Backend
+    from kla.ops import backend_names
+
+    assert set(typing.get_args(Backend)) == {"auto", *backend_names()}
+
+
+@pytest.mark.parametrize(
+    "scan_impl,mobius_impl", [("auto", "linear"), ("sequential", "log")]
+)
+def test_torch_full_name_is_torch(scan_impl, mobius_impl):
+    """``torch_unfused_pscan`` is ``torch``, including the torch-only knobs."""
+    inputs = make_inputs("cpu", L=17)
+    kw = dict(scan_impl=scan_impl, mobius_impl=mobius_impl)
+    y, y_var, state = kla_scan(*inputs, backend="torch", **kw)
+    y2, y_var2, state2 = kla_scan(*inputs, backend="torch_unfused_pscan", **kw)
+    for got, ref in ((y2, y), (y_var2, y_var), (state2.lam, state.lam)):
+        torch.testing.assert_close(got, ref, rtol=0, atol=0)

@@ -29,7 +29,7 @@ def test_missing_toolkit_explains_recovery(monkeypatch, tmp_path, toolkit_exists
     assert "CUDA build:" in message
     assert "CUDA_HOME" in message
     assert "Restart Python" in message
-    assert "--test-backends cuda_v3_fast" in message
+    assert "--test-backends cuda_fused_chunk" in message
     assert "docs/backends.md#cuda-setup" in message
 
 

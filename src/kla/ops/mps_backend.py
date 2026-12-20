@@ -3,18 +3,18 @@
 Metal shaders compiled at first use through :func:`torch.mps.compile_shader`,
 which ships inside torch, so there is no toolchain and no extra dependency.
 
-``backend="mps"`` / ``"mps_fused"``
+``backend="mps"`` / ``"mps_fused_recurrent"``
     One kernel for the forward and one for the backward, with no ``[B,L,M,S]``
     intermediate in device memory — only two ``[B, M, ceil(L/CHUNK), S]``
     checkpoints the backward replays from. Capped at ``MAX_DSTATE`` states.
-``backend="mps_tiled"``
+``backend="mps_fused_chunk"``
     Forward only, with time as a parallel axis. The other two put one thread on
     each ``(batch, channel, state)`` triple, which stops filling the GPU below
     roughly 6k of them — batch-1 prefill on a narrow model. This one splits each
     tile of timesteps across a threadgroup instead, ~2x faster there and ~2.5x
     slower everywhere else, since composing the Möbius maps costs more than
     applying them.
-``backend="mps_composed"``
+``backend="mps_unfused_recurrent"``
     The two recurrences as standalone scan kernels with torch elementwise glue
     around them, the shape the triton backend has. The glue costs a stack of
     ``[B,L,M,S]`` round trips, so training runs ~20× the fused kernel; it has no
@@ -64,7 +64,7 @@ def _require_kernels():
 def _unsupported(msg: str, which: str = "fused") -> "NotImplementedError":
     return NotImplementedError(
         f"The {which} MPS KLA backend {msg}. "
-        "Use backend='mps_composed', which has no such limit, or 'torch'."
+        "Use backend='mps_unfused_recurrent', which has no such limit, or 'torch'."
     )
 
 
@@ -141,7 +141,7 @@ def kla_scan_mps_tiled(
 ):
     """Tiled MPS forward. Same contract as :func:`kla.ops.kla_scan_torch`.
 
-    Forward-only, like ``triton_fused``: it raises rather than silently falling
+    Forward-only, like ``triton_fused_chunk``: it raises rather than silently falling
     back when an adjoint would be needed.
     """
     from kla.ops.kernels.mps._shaders import MAX_DSTATE, require_mps

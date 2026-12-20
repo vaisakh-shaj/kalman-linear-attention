@@ -2,8 +2,8 @@
 
 ## MPS backend
 
-- [x] Tiled parallel-scan forward (`mps_tiled`) — wins below ~6k lanes, i.e. batch-1 prefill on a narrow model
-- [ ] Backward for `mps_tiled`, if the tiled forward turns out to matter in practice
+- [x] Tiled parallel-scan forward (`mps_fused_chunk`) — wins below ~6k lanes, i.e. batch-1 prefill on a narrow model
+- [ ] Backward for `mps_fused_chunk`, if the tiled forward turns out to matter in practice
 
 ## CUDA backend
 
