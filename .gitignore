@@ -7,3 +7,7 @@ build/
 .pytest_cache/
 .ruff_cache/
 .envrc
+
+# MAD experiments: generated data and run outputs
+experiments/madlab/data/
+experiments/madlab/results/

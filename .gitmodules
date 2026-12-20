@@ -1,0 +1,3 @@
+[submodule "third_party/mad-lab"]
+	path = third_party/mad-lab
+	url = https://github.com/athms/mad-lab

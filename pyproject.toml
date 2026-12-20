@@ -51,13 +51,21 @@ build-backend = "uv_build"
 dev = ["pytest>=8", "ruff>=0.16", "pre-commit>=4"]
 cu126 = ["torch>=2.8; sys_platform == 'linux'"]
 cu130 = ["torch>=2.8; sys_platform == 'linux'"]
+# MAD experiments (experiments/madlab): what mad-lab's data generators import,
+# plus pyyaml for its task configs. mad-lab itself is the third_party submodule.
+mad = ["pandas>=2", "tqdm>=4", "pyyaml>=6"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: finite-difference gradchecks; deselect with -m 'not slow'"]
+pythonpath = ["."]  # so tests can import experiments/
+markers = [
+    "slow: finite-difference gradchecks; deselect with -m 'not slow'",
+    "mad: needs the mad-lab submodule and the `mad` dependency group",
+]
 
 [tool.ruff]
 line-length = 88
+extend-exclude = ["third_party"]  # pinned upstream code, not ours to lint
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
