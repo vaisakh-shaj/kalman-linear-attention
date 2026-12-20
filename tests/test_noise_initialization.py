@@ -1,6 +1,7 @@
 """Initialization, gradient, and checkpoint contracts for noise parameters."""
 import pytest
 import torch
+
 from kla import KLAConfig, KLALayer, ModelConfig, SequenceModel
 
 

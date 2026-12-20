@@ -233,8 +233,10 @@ class KLALayer(nn.Module):
         """Continuous-time (raw) dynamics: transition a and process noise p."""
         a = -torch.exp(self.lambda_log.float())  # [M, S], strictly negative
         if self._p_log_param:
-            p = (torch.zeros_like(self.p_log, dtype=torch.float32)
-                 if self.config.process_noise_mode == "zero" else self.p_log.float().exp())
+            if self.config.process_noise_mode == "zero":
+                p = torch.zeros_like(self.p_log, dtype=torch.float32)
+            else:
+                p = self.p_log.float().exp()
             if self.config.clip_value is not None:
                 p = p.clamp_max(self.config.clip_value)
             return a, p
