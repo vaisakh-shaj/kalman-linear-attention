@@ -3,9 +3,8 @@
 ``cuda`` / ``cuda_fused_chunk`` use v3, built with fast math, which
 implements the corrected backward. (Before 0.2.0 this was ``cuda_v3_fast``, and
 ``cuda_v3`` was a second build of the same sources without fast math; that
-build was removed. Tag ``v0.1.0`` still has it.)
-Legacy ``cuda_v2_2`` and ``cuda_v2_1`` retain their original gradient errors
-for reproducibility; v2_1 also caps observation information.
+build was removed. The legacy v2_2 and v2_1 kernels, which had known gradient
+errors, were removed too. Tag ``v0.1.0`` still has all three.)
 
 Supports static dynamics [M,S], d_state <= 64, and float32 computation.
 Only zero/unit initial state is supported; the final state is not returned.
@@ -30,7 +29,7 @@ _KERNELS_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "kernels", "cuda"
 )
 
-KERNEL_VERSIONS = ("v3_fast", "v2_2", "v2_1")
+KERNEL_VERSIONS = ("v3_fast",)
 DEFAULT_KERNEL_VERSION = "v3_fast"
 
 
@@ -240,7 +239,7 @@ def kla_scan_cuda(
     except the final state is ``None`` (the kernel is forward/training only).
 
     ``kernel_version`` selects between the shipped kernels - see the module
-    docstring. Defaults to ``v3_fast``; legacy versions remain selectable.
+    docstring. Defaults to ``v3_fast``, the only one.
     """
     if not v.is_cuda:
         raise _unsupported("requires CUDA tensors")

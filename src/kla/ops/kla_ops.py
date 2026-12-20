@@ -394,20 +394,6 @@ def _backend_cuda_v3_fast(*args, **kwargs):
     return kla_scan_cuda(*args, kernel_version="v3_fast", **kwargs)
 
 
-def _backend_cuda_v2_2(*args, **kwargs):
-    """Legacy matrix backward — see :mod:`kla.ops.cuda_backend`."""
-    from kla.ops.cuda_backend import kla_scan_cuda
-
-    return kla_scan_cuda(*args, kernel_version="v2_2", **kwargs)
-
-
-def _backend_cuda_v2_1(*args, **kwargs):
-    """Harder ``phi`` clamp, not exact — see :mod:`kla.ops.cuda_backend`."""
-    from kla.ops.cuda_backend import kla_scan_cuda
-
-    return kla_scan_cuda(*args, kernel_version="v2_1", **kwargs)
-
-
 def _backend_mps_fused(*args, **kwargs):
     """One fused Metal kernel per pass — see :mod:`kla.ops.mps_backend`."""
     from kla.ops.mps_backend import kla_scan_mps_fused
@@ -440,8 +426,7 @@ def _backend_mps_composed(*args, **kwargs):
 #
 # The bare name is the family's default implementation, so a config can either
 # say "the good one for this device" or pin an exact kernel; "auto" is the only
-# value whose meaning depends on the machine. cuda_v2_* are legacy kernels with
-# known gradient errors, kept under their old names for reproducing earlier runs.
+# value whose meaning depends on the machine.
 _BACKENDS = {
     "torch": _backend_torch,
     "torch_unfused_pscan": _backend_torch,
@@ -450,8 +435,6 @@ _BACKENDS = {
     "triton_unfused_chunk": _backend_triton_composed,
     "cuda": _backend_cuda_v3_fast,
     "cuda_fused_chunk": _backend_cuda_v3_fast,
-    "cuda_v2_2": _backend_cuda_v2_2,
-    "cuda_v2_1": _backend_cuda_v2_1,
     "mps": _backend_mps_fused,
     "mps_fused_recurrent": _backend_mps_fused,
     "mps_fused_chunk": _backend_mps_tiled,
@@ -474,11 +457,26 @@ RENAMED_BACKENDS = {
 }
 
 
-def renamed_backend_error(name: str) -> str:
-    """The message for a backend name that 0.2.0 renamed."""
+# Legacy kernels with known gradient errors, removed in 0.2.0, and what to use
+# instead. kla 0.1.0 (git tag v0.1.0) still has them.
+REMOVED_BACKENDS = {
+    "cuda_v2_2": "cuda_fused_chunk",
+    "cuda_v2_1": "cuda_fused_chunk",
+}
+
+
+def retired_backend_error(name: str) -> str:
+    """The message for a backend name that 0.2.0 renamed or removed."""
+    if name in RENAMED_BACKENDS:
+        new = RENAMED_BACKENDS[name]
+        what = f"was renamed to {new!r} in kla 0.2.0; use the new name"
+    else:
+        what = (
+            "was a legacy kernel with known gradient errors, removed in kla 0.2.0; "
+            f"use {REMOVED_BACKENDS[name]!r}"
+        )
     return (
-        f"backend={name!r} was renamed to {RENAMED_BACKENDS[name]!r} in kla 0.2.0; "
-        "use the new name (docs/implementations.md), or install kla 0.1.0 "
+        f"backend={name!r} {what} (docs/implementations.md), or install kla 0.1.0 "
         "(git tag v0.1.0) for the old one."
     )
 
@@ -552,8 +550,8 @@ def kla_scan(
     try:
         fn = _BACKENDS[backend]
     except KeyError:
-        if backend in RENAMED_BACKENDS:
-            raise ValueError(renamed_backend_error(backend)) from None
+        if backend in RENAMED_BACKENDS or backend in REMOVED_BACKENDS:
+            raise ValueError(retired_backend_error(backend)) from None
         raise ValueError(
             f"Unknown backend {backend!r}; expected one of {sorted(_BACKENDS)}"
         ) from None

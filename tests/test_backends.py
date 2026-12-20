@@ -1,7 +1,6 @@
 """Backend parity against the sequential reference.
 
-Every backend uses the same numerical criteria. Known legacy failures are
-tracked separately from correctness.
+Every backend uses the same numerical criteria.
 """
 
 import dataclasses
@@ -12,7 +11,7 @@ import pytest
 import torch
 
 from kla.ops import KLAState, init_state, kla_scan, kla_scan_reference
-from kla.ops.kla_ops import RENAMED_BACKENDS
+from kla.ops.kla_ops import REMOVED_BACKENDS, RENAMED_BACKENDS
 
 from kla.ops.accuracy import ATOL, RTOL, INPUT_NAMES, AccuracyMismatch, detail, metrics
 
@@ -26,11 +25,6 @@ class Profile:
     fwd_rtol: float = RTOL
     returns_state: bool = True
     supports_initial_state: bool = True
-    clips_phi: bool = False
-    """True for v2_1, which caps ``phi`` at 1000. Inverts the assertion in
-    :func:`test_high_information_tokens_are_not_clipped` — that backend is
-    *required* to deviate, so the test fails loudly if its clamp ever stops
-    engaging."""
     scan_form: str = (
         "composes the same maps with a parallel associative scan over "
         "trace-normalized 2x2 matrices"
@@ -60,18 +54,6 @@ PROFILES = {
             )
             for name in ("cuda", "cuda_fused_chunk")
         ],
-        Profile(
-            "cuda_v2_2",
-            returns_state=False,
-            supports_initial_state=False,
-        ),
-        # Legacy variant with an additional phi ceiling.
-        Profile(
-            "cuda_v2_1",
-            returns_state=False,
-            supports_initial_state=False,
-            clips_phi=True,
-        ),
         # Both Metal strategies check every input gradient.
         Profile(
             "mps_fused_recurrent",
@@ -231,14 +213,7 @@ def test_chunked_state_carry(backend):
 def _gradient_cases():
     for backend in ALL_BACKENDS:
         for name in INPUT_NAMES:
-            marks = []
-            # Fixed normal-input, combined-loss precision-path regression.
-            if backend in ("cuda_v2_1", "cuda_v2_2") and name in ("lambda_v", "k", "a", "p"):
-                marks = [pytest.mark.xfail(
-                    strict=True, raises=AccuracyMismatch,
-                    reason="Known legacy CUDA precision-path gradient defect",
-                )]
-            yield pytest.param(backend, name, marks=marks, id=f"{backend}-{name}")
+            yield pytest.param(backend, name, id=f"{backend}-{name}")
 
 
 @pytest.mark.parametrize("backend,name", list(_gradient_cases()))
@@ -338,13 +313,13 @@ def test_near_zero_decay_stays_finite(backend):
     leaves before the first trace-normalization, so ``A²`` overflows float32
     around ``a² ≈ 5e-20``; the normalizer then computes ``inf/inf`` and NaN
     poisons the rest of the scan. torch floors ``a²`` at ``EPS``
-    (:mod:`kla.ops.kla_ops`) and v2_2 matches it -- v2_1 divides unguarded.
+    (:mod:`kla.ops.kla_ops`) and every backend must match it. (The legacy
+    cuda_v2_1 kernel, removed in 0.2.0, divided unguarded.)
 
     The floor is semantically inert: ``a_bar = 1e-6`` per step is already total
     forgetting over any horizon, so flooring changes only whether the arithmetic
     stays finite, never what the model computes.
     """
-    prof = PROFILES[backend]
     device = device_for(backend)
     v, lambda_v, k, q, a, p = make_inputs(device)
     a = torch.full_like(a, 1e-10)  # a² = 1e-20, past the float32 overflow point
@@ -364,21 +339,13 @@ def test_near_zero_decay_stays_finite(backend):
         The leaf A = (1+p.phi)/a^2 reaches ~1e20 here, and the scan composes two RAW
         leaves before the first trace-normalization, so A^2 ~ 1e40 overflows float32
         (max 3.4e38); the normalizer then computes inf/inf = NaN. Flooring a^2 at 1e-12
-        caps A at ~1e12, so A^2 ~ 1e24 stays finite. """
-        + (
-            "SKIPPED for v2_1, which divides unguarded by design."
-            if prof.clips_phi
-            else "PASS = 0 nonfinite entries, i.e. the floor is active. It costs "
-            "nothing: a decay of 1e-6 already annihilates the state in one step, "
-            "so flooring changes only whether the arithmetic survives, never what "
-            "the model computes."
-        ),
+        caps A at ~1e12, so A^2 ~ 1e24 stays finite. PASS = 0 nonfinite entries,
+        i.e. the floor is active. It costs nothing: a decay of 1e-6 already
+        annihilates the state in one step, so flooring changes only whether the
+        arithmetic survives, never what the model computes.
+        """,
     )
 
-    # clips_phi marks v2_1, which carries *both* unguarded paths -- the phi
-    # ceiling and this unfloored 1/a². Rename the flag if a third one shows up.
-    if prof.clips_phi:
-        pytest.skip("v2_1 divides by an unfloored a² by design")
     assert torch.isfinite(y).all(), f"{backend}: non-finite y at a=1e-10"
     assert torch.isfinite(y_var).all(), f"{backend}: non-finite y_var at a=1e-10"
 
@@ -387,71 +354,47 @@ def test_near_zero_decay_stays_finite(backend):
 def test_high_information_tokens_are_not_clipped(backend):
     """A large per-token information gain must not be capped by any backend.
 
-    ``phi = Λ^v·k²`` is how much one observation sharpens the precision. ``v2_1``
-    caps it at 1000 (``compute_phi_r``) while leaving ``r = v·Λ^v·k`` uncapped --
-    but ``mean = r/phi`` only equals ``v/k`` because ``Λ^v`` cancels between the
-    two, so a token saturating by ``ρ = phi/1000`` comes out with its mean *and*
-    its variance scaled by ``ρ``. Under the layer defaults phi reaches
-    ``1/obs_var_min = 1e4``, so that cap sits inside the operating range, not
-    above it -- yet :func:`make_inputs` keeps phi ~0.1 and never trips it. These
-    inputs do.
+    ``phi = Λ^v·k²`` is how much one observation sharpens the precision. The
+    legacy cuda_v2_1 kernel (removed in 0.2.0) capped it at 1000 while leaving
+    ``r = v·Λ^v·k`` uncapped -- but ``mean = r/phi`` only equals ``v/k`` because
+    ``Λ^v`` cancels between the two, so a token saturating by ``ρ = phi/1000``
+    came out with its mean *and* its variance scaled by ``ρ``. Under the layer
+    defaults phi reaches ``1/obs_var_min = 1e4``, so such a cap sits inside the
+    operating range -- yet :func:`make_inputs` keeps phi ~0.1 and would never
+    trip it. These inputs do, so no backend can reintroduce one unnoticed.
     """
-    prof = PROFILES[backend]
     device = device_for(backend)
     v, lambda_v, k, q, a, p = make_inputs(device)
     lambda_v = lambda_v * 1e4  # Λ^v up to ~1e4, matching obs_var_min = 1e-4
     phi_max = (lambda_v.unsqueeze(-1) * (k * k).unsqueeze(-2)).max().item()
-    assert phi_max > 1e3, f"inputs never reach the v2_1 ceiling (phi_max={phi_max:g})"
+    assert phi_max > 1e3, f"inputs never reach phi = 1e3 (phi_max={phi_max:g})"
 
     y, y_var, _ = run_backend(backend, (v, lambda_v, k, q, a, p))
     y_ref, y_var_ref, _ = kla_scan_reference(v, lambda_v, k, q, a, p)
     err_y, err_var = rel_err(y, y_ref), rel_err(y_var, y_var_ref)
 
     rho = phi_max / 1e3
-    verdict = "clipping kernel — deviation REQUIRED" if prof.clips_phi else "must match"
     report(
-        f"{backend}: high-phi deviation ({verdict})",
+        f"{backend}: high-phi deviation (must match)",
         [
-            ("max phi", phi_max, f"ceiling 1e3, so up to {rho:.1f}x saturation"),
+            ("max phi", phi_max, f"{rho:.1f}x past a 1e3 ceiling"),
             ("rel|dy|", err_y, "posterior mean"),
             ("rel|dy_var|", err_var, "posterior variance"),
         ],
         why=f"""
-        phi = Lambda^v.k^2 is one token's information gain. v2_1 caps it at 1000 in the
-        lambda recursion but leaves r = (v.Lambda^v).k uncapped -- and mean = r/phi only
-        equals v/k because Lambda^v cancels between them, so a saturated token has BOTH
-        its mean and its variance inflated by rho = phi/1000, here up to {rho:.1f}x.
-        """
-        + (
-            f"""
-        This backend PASSES BY DEVIATING ({max(err_y, err_var):.2e} > 5e-3): that
-        confirms its clamp is still engaging. A pass in the other direction would mean
-        v2_1 had silently stopped clipping -- which is why the assertion is inverted
-        here rather than skipped.
-        """
-            if prof.clips_phi
-            else f"""
-        This backend matches the reference to {max(err_y, err_var):.1e} at
-        {rho:.1f}x past where v2_1 clips, so PASS means the ceiling is genuinely gone
-        and the Lambda^v cancellation is intact.
-        """
-        ),
+        phi = Lambda^v.k^2 is one token's information gain. A kernel that capped it
+        in the lambda recursion but not in r = (v.Lambda^v).k would inflate a
+        saturated token's mean and variance by rho = phi/cap. This backend matches
+        the reference to {max(err_y, err_var):.1e} at {rho:.1f}x past a cap of 1e3,
+        so there is no ceiling and the Lambda^v cancellation is intact.
+        """,
     )
 
     # Clipping shows up as an O(ρ) deviation, far above float32 scan noise.
-    if prof.clips_phi:
-        assert err_y > 5e-3 or err_var > 5e-3, (
-            f"{backend} is the clipping kernel and must still deviate here "
-            f"(y {err_y:.2e}, y_var {err_var:.2e} at phi_max={phi_max:g}) -- if this "
-            "passes, v2_1's phi ceiling is no longer engaging"
-        )
-    else:
-        assert err_y < 5e-3, (
-            f"{backend}: y deviates at phi_max={phi_max:g} ({err_y:.2e})"
-        )
-        assert err_var < 5e-3, (
-            f"{backend}: y_var deviates at phi_max={phi_max:g} ({err_var:.2e})"
-        )
+    assert err_y < 5e-3, f"{backend}: y deviates at phi_max={phi_max:g} ({err_y:.2e})"
+    assert err_var < 5e-3, (
+        f"{backend}: y_var deviates at phi_max={phi_max:g} ({err_var:.2e})"
+    )
 
 
 # ------------------------------------------------------- fused triton kernel
@@ -901,13 +844,22 @@ def test_renamed_backend_names_the_replacement(old):
         kla_scan(*make_inputs("cpu"), backend=old)
 
 
-def test_renamed_names_point_at_current_ones():
-    """No old name is still live, and every replacement exists."""
+@pytest.mark.parametrize("old", sorted(REMOVED_BACKENDS))
+def test_removed_backend_names_the_replacement(old):
+    """A removed legacy kernel fails loudly, naming what to use and v0.1.0."""
+    new = REMOVED_BACKENDS[old]
+    with pytest.raises(ValueError, match=f"removed in kla 0.2.0; use '{new}'"):
+        kla_scan(*make_inputs("cpu"), backend=old)
+
+
+def test_retired_names_point_at_current_ones():
+    """No renamed or removed name is still live, and every replacement exists."""
     from kla.ops import backend_names
 
     names = set(backend_names())
-    assert not names & set(RENAMED_BACKENDS)
-    assert set(RENAMED_BACKENDS.values()) <= names
+    retired = {**RENAMED_BACKENDS, **REMOVED_BACKENDS}
+    assert not names & set(retired)
+    assert set(retired.values()) <= names
 
 
 def test_config_literal_matches_the_dispatcher():
