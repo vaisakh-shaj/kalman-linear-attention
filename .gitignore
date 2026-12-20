@@ -11,3 +11,6 @@ build/
 # MAD experiments: generated data and run outputs
 experiments/madlab/data/
 experiments/madlab/results/
+
+# personal editor workspaces (shared settings go in .vscode/)
+*.code-workspace
