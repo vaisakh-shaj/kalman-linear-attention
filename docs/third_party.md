@@ -19,7 +19,8 @@ entry says what it is, which commit, where it lives, and what we use from it.
 All access goes through `experiments/madlab/_madlab.py`.
 `tests/experiments/madlab/test_madlab_boundary.py` checks that the pinned commit
 in git matches `MADLAB_COMMIT` there, and that nothing outside `mad.data` is
-imported.
+imported. If a different mad-lab commit is checked out, `mad_data()` warns
+that the reported results were produced with the pinned one and may differ.
 
 ### Getting it
 

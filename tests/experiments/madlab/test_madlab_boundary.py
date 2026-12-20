@@ -10,7 +10,13 @@ import subprocess
 
 import pytest
 
-from experiments.madlab._madlab import MADLAB_COMMIT, MADLAB_DIR, REPO_ROOT, mad_data
+from experiments.madlab._madlab import (
+    MADLAB_COMMIT,
+    MADLAB_DIR,
+    REPO_ROOT,
+    mad_data,
+    warn_if_not_pinned,
+)
 
 
 def _imported_modules(path):
@@ -76,3 +82,15 @@ def test_mad_data_imports_from_the_pinned_checkout():
     ).stdout.strip()
     assert head == MADLAB_COMMIT, f"checked out {head}, pinned {MADLAB_COMMIT}"
     assert callable(mad_data().generate_data)
+
+
+def test_a_different_madlab_commit_warns():
+    """Results from another mad-lab version may differ; the user is told so."""
+    with pytest.warns(UserWarning, match="may differ"):
+        warn_if_not_pinned("1234567" + "0" * 33)
+
+
+def test_the_pinned_commit_does_not_warn(recwarn):
+    warn_if_not_pinned(MADLAB_COMMIT)
+    warn_if_not_pinned(None)  # git unavailable, e.g. code downloaded as a zip
+    assert not recwarn.list
