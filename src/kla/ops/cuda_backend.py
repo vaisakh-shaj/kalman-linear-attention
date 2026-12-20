@@ -1,7 +1,9 @@
 """JIT-compiled CUDA scan with chunk checkpoints and scalar reverse scans.
 
-``cuda`` / ``cuda_v3_fast`` use v3 with fast math; ``cuda_v3`` uses the
-same sources without fast math. Both implement the corrected backward.
+``cuda`` / ``cuda_fused_chunk`` use v3, built with fast math, which
+implements the corrected backward. (Before 0.2.0 this was ``cuda_v3_fast``, and
+``cuda_v3`` was a second build of the same sources without fast math; that
+build was removed. Tag ``v0.1.0`` still has it.)
 Legacy ``cuda_v2_2`` and ``cuda_v2_1`` retain their original gradient errors
 for reproducibility; v2_1 also caps observation information.
 
@@ -28,7 +30,7 @@ _KERNELS_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "kernels", "cuda"
 )
 
-KERNEL_VERSIONS = ("v3_fast", "v3", "v2_2", "v2_1")
+KERNEL_VERSIONS = ("v3_fast", "v2_2", "v2_1")
 DEFAULT_KERNEL_VERSION = "v3_fast"
 
 
@@ -62,12 +64,9 @@ _NVCC_FLAGS = [
 ]
 
 def _nvcc_flags(version: str) -> list[str]:
-    """Keep separate fast and standard-math builds of the same v3 sources."""
+    """nvcc flags for one kernel version; every version builds with fast math."""
     _csrc_dir(version)
-    flags = list(_NVCC_FLAGS)
-    if version == "v3":
-        flags.remove("--use_fast_math")
-    return flags
+    return list(_NVCC_FLAGS)
 
 
 MAX_DSTATE = 64
@@ -104,7 +103,7 @@ def _cuda_setup_help() -> str:
         "compiler. On a cluster, use your site's CUDA and compiler modules.\n"
         "If discovery fails, set CUDA_HOME to the toolkit directory containing "
         "bin/nvcc. Restart Python after changing the environment.\n"
-        "Then run: python -m kla --test-backends cuda_v3_fast\n"
+        "Then run: python -m kla --test-backends cuda_fused_chunk\n"
         "For easier setup, use backend='auto' (Triton on supported NVIDIA "
         "systems), or backend='torch' for the portable reference.\n"
         "Setup: https://github.com/vaisakh-shaj/kalman-linear-attention/"

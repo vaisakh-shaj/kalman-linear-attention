@@ -24,8 +24,8 @@ The no-grad forward instead takes the single fused kernel
 (:func:`~kla.ops.kernels.triton.fused_kla_scan.fused_kla_forward`), which avoids
 those round trips entirely.
 
-That choice is grad-mode driven under ``backend="triton"``; ``triton_fused`` and
-``triton_composed`` pin one path each (see ``kernel`` below).
+That choice is grad-mode driven under ``backend="triton"``; ``triton_fused_chunk`` and
+``triton_unfused_chunk`` pin one path each (see ``kernel`` below).
 
 Status: the *composed* (training) path is still glue-heavy — the per-(b,l,m,s)
 torch elementwise around the kernels does several HBM passes, leaving it ~6–11×
@@ -111,12 +111,12 @@ def kla_scan_triton(
             raise NotImplementedError(
                 "The fused triton kernel is forward-only and has no backward; use "
                 "backend='triton' (which picks it whenever no adjoint is needed) "
-                "or 'triton_composed'."
+                "or 'triton_unfused_chunk'."
             )
         if decode_from_prior:
             raise NotImplementedError(
                 "The fused triton kernel does not support decode_from_prior; use "
-                "backend='triton' or 'triton_composed'."
+                "backend='triton' or 'triton_unfused_chunk'."
             )
 
     # Single fused kernel for the common inference/prefill case (no grad,

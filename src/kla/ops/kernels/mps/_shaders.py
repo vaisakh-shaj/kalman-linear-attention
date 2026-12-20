@@ -112,7 +112,7 @@ def tiled_library(d_state: int, items: int = DEFAULT_ITEMS):
     if d_state > MAX_DSTATE:
         raise NotImplementedError(
             f"The tiled MPS kernel supports d_state <= {MAX_DSTATE} (got {d_state}); "
-            "use backend='mps_composed' or 'torch' for this case."
+            "use backend='mps_unfused_recurrent' or 'torch' for this case."
         )
     block_s, rows = tile_geometry(d_state)
     return _library("tiled_kla_scan", block_s, rows, items)
@@ -123,7 +123,7 @@ def fused_library(d_state: int, chunk: int = DEFAULT_CHUNK):
     if d_state > MAX_DSTATE:
         raise NotImplementedError(
             f"The fused MPS kernels support d_state <= {MAX_DSTATE} (got {d_state}); "
-            "use backend='mps_composed' or 'torch' for this case."
+            "use backend='mps_unfused_recurrent' or 'torch' for this case."
         )
     block_s, rows = launch_geometry(d_state)
     return _library("fused_kla_scan", block_s, rows, chunk)

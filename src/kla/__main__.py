@@ -17,8 +17,8 @@ triton is unusable here, so it is a CI smoke test. ``all`` is a survey and
 always exits 0 - on a CPU-only box the GPU ones are expected to fail.
 
 ``--test-backends`` takes either a family (``mps``, which runs every Metal
-implementation) or one exact backend (``mps_fused``), so a single implementation
-can be pinned and checked on its own.
+implementation) or one exact backend (``mps_fused_recurrent``), so a single
+implementation can be pinned and checked on its own.
 """
 
 from __future__ import annotations
@@ -289,7 +289,7 @@ def main(
         check_backends: Show every backend and whether it is usable here,
             without running it.
         test_backends: Run the named backends against the reference. Takes a
-            family ('mps'), an exact backend ('mps_fused'), or 'all'.
+            family ('mps'), an exact backend ('mps_fused_recurrent'), or 'all'.
     """
     import torch
 
@@ -320,6 +320,10 @@ def main(
             )
         survey = "all" in test_backends
         selected = list(families) if survey else list(test_backends)
+        from kla.ops.kla_ops import RENAMED_BACKENDS, renamed_backend_error
+
+        if renamed := [name for name in selected if name in RENAMED_BACKENDS]:
+            raise SystemExit("\n".join(renamed_backend_error(n) for n in renamed))
         unknown = [name for name in selected if name not in targets]
         if unknown:
             raise SystemExit(

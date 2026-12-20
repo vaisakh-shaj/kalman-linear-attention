@@ -387,13 +387,6 @@ def _backend_triton_composed(*args, **kwargs):
     return kla_scan_triton(*args, kernel="composed", **kwargs)
 
 
-def _backend_cuda_v3(*args, **kwargs):
-    """Corrected scalar backward; see :mod:`kla.ops.cuda_backend`."""
-    from kla.ops.cuda_backend import kla_scan_cuda
-
-    return kla_scan_cuda(*args, kernel_version="v3", **kwargs)
-
-
 def _backend_cuda_v3_fast(*args, **kwargs):
     """Corrected scalar backward; see :mod:`kla.ops.cuda_backend`."""
     from kla.ops.cuda_backend import kla_scan_cuda
@@ -437,25 +430,57 @@ def _backend_mps_composed(*args, **kwargs):
 
 
 # One family per device, named after it, plus every implementation behind that
-# family under a "<family>_<impl>" name. The bare name is the family's default
-# implementation, so a config can either say "the good one for this device" or
-# pin an exact kernel; "auto" is the only value whose meaning depends on the
-# machine.
+# family under a "<backend>_<fusion>_<implementation>" name (docs/implementations.md):
+#
+#   fusion          fused    the whole scan in one kernel each way
+#                   unfused  standalone scan kernels with torch code between them
+#   implementation  recurrent  time is the serial axis, one lane per (b, m, s)
+#                   chunk      chunks walked in order, parallel inside each
+#                   pscan      the whole sequence at once, no serial axis
+#
+# The bare name is the family's default implementation, so a config can either
+# say "the good one for this device" or pin an exact kernel; "auto" is the only
+# value whose meaning depends on the machine. cuda_v2_* are legacy kernels with
+# known gradient errors, kept under their old names for reproducing earlier runs.
 _BACKENDS = {
     "torch": _backend_torch,
+    "torch_unfused_pscan": _backend_torch,
     "triton": _backend_triton,
-    "triton_fused": _backend_triton_fused,
-    "triton_composed": _backend_triton_composed,
+    "triton_fused_chunk": _backend_triton_fused,
+    "triton_unfused_chunk": _backend_triton_composed,
     "cuda": _backend_cuda_v3_fast,
-    "cuda_v3": _backend_cuda_v3,
-    "cuda_v3_fast": _backend_cuda_v3_fast,
+    "cuda_fused_chunk": _backend_cuda_v3_fast,
     "cuda_v2_2": _backend_cuda_v2_2,
     "cuda_v2_1": _backend_cuda_v2_1,
     "mps": _backend_mps_fused,
-    "mps_fused": _backend_mps_fused,
-    "mps_tiled": _backend_mps_tiled,
-    "mps_composed": _backend_mps_composed,
+    "mps_fused_recurrent": _backend_mps_fused,
+    "mps_fused_chunk": _backend_mps_tiled,
+    "mps_unfused_recurrent": _backend_mps_composed,
 }
+
+# Names from before 0.2.0, which renamed every pinned kernel. They are not
+# accepted; kla_scan names the replacement instead of only saying "unknown".
+# cuda_v3 was a standard-math build of the v3 sources and was removed: its
+# replacement is the fast-math build, as cuda_v3_fast and "cuda" always were.
+# kla 0.1.0 (git tag v0.1.0) still has the old names and that build.
+RENAMED_BACKENDS = {
+    "triton_fused": "triton_fused_chunk",
+    "triton_composed": "triton_unfused_chunk",
+    "cuda_v3": "cuda_fused_chunk",
+    "cuda_v3_fast": "cuda_fused_chunk",
+    "mps_fused": "mps_fused_recurrent",
+    "mps_tiled": "mps_fused_chunk",
+    "mps_composed": "mps_unfused_recurrent",
+}
+
+
+def renamed_backend_error(name: str) -> str:
+    """The message for a backend name that 0.2.0 renamed."""
+    return (
+        f"backend={name!r} was renamed to {RENAMED_BACKENDS[name]!r} in kla 0.2.0; "
+        "use the new name (docs/implementations.md), or install kla 0.1.0 "
+        "(git tag v0.1.0) for the old one."
+    )
 
 
 @functools.cache
@@ -527,10 +552,12 @@ def kla_scan(
     try:
         fn = _BACKENDS[backend]
     except KeyError:
+        if backend in RENAMED_BACKENDS:
+            raise ValueError(renamed_backend_error(backend)) from None
         raise ValueError(
             f"Unknown backend {backend!r}; expected one of {sorted(_BACKENDS)}"
         ) from None
-    if backend == "torch":
+    if fn is _backend_torch:
         # scan_impl / mobius_impl are torch-only knobs: the GPU backends have one
         # scan shape and are already trace-normalized in linear space.
         return fn(
@@ -558,7 +585,7 @@ def kla_scan(
 
 
 def backend_names() -> tuple:
-    """Every backend :func:`kla_scan` accepts, in dispatch order.
+    """Every current backend name :func:`kla_scan` accepts, in dispatch order.
 
     Read off the dispatch table itself, so it cannot drift from what
     ``backend=`` will take.
