@@ -25,6 +25,9 @@ from __future__ import annotations
 
 import tyro
 
+from kla.ops.accuracy import INPUT_NAMES as _INPUT_NAMES
+from kla.ops.accuracy import detail, metrics
+
 # Prose keyed by backend family (see _families). A family added to the
 # dispatcher still lists; it just gets no description.
 _DESCRIPTIONS = {
@@ -56,8 +59,6 @@ def _families(names: tuple[str, ...]) -> dict[str, list[str]]:
     return grouped
 
 
-from kla.ops.accuracy import INPUT_NAMES as _INPUT_NAMES
-from kla.ops.accuracy import detail, metrics
 
 
 def _nvcc() -> str | None:
@@ -210,7 +211,6 @@ def _forward(backend: str, device: str) -> tuple[str, str]:
 
 def _gradients(backend: str, device: str) -> tuple[str, str]:
     """Per-input gradient parity against the reference. ``(status, detail)``."""
-    import torch
 
     from kla.ops import kla_scan, kla_scan_reference
 

@@ -1,0 +1,41 @@
+# CPU tests and lint on every pull request and every push to main.
+# GitHub's hosted runners have no GPU, so the Triton, CUDA and Metal tests skip
+# themselves; run `python -m kla --test-backends all` on a GPU machine for those.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same PR cancels the run still going for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # The CPU build of torch (~200 MB) instead of the default CUDA build (~3 GB).
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . "pytest>=8" "ruff==0.16.3"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Tests
+        run: pytest -m "not slow" -q

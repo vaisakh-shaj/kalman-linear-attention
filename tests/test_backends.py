@@ -11,9 +11,8 @@ import pytest
 import torch
 
 from kla.ops import KLAState, init_state, kla_scan, kla_scan_reference
+from kla.ops.accuracy import ATOL, INPUT_NAMES, RTOL, AccuracyMismatch, detail, metrics
 from kla.ops.kla_ops import REMOVED_BACKENDS, RENAMED_BACKENDS
-
-from kla.ops.accuracy import ATOL, RTOL, INPUT_NAMES, AccuracyMismatch, detail, metrics
 
 
 @dataclasses.dataclass(frozen=True)
