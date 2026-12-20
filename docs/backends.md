@@ -160,7 +160,7 @@ and point `CUDA_HOME` at the directory containing `bin/nvcc`.
 python -m kla                        # version, device, and what "auto" resolves to
 python -m kla --check-backends       # which backends are usable here, and the "auto" pick
 python -m kla --test-backends all    # run each one's forward and gradients
-python -m kla --test-backends mps_fused_chunk   # ...or pin one exact implementation
+python -m kla --test-backends cuda_fused_chunk  # ...or pin one exact implementation
 ```
 
 `--check-backends` is a cheap capability probe - it looks for the device, the
