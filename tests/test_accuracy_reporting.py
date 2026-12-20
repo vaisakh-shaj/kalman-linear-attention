@@ -1,4 +1,4 @@
-"""Check strict acceptance and legacy reporting without a GPU."""
+"""Check strict acceptance reporting without a GPU."""
 
 import pytest
 import torch
@@ -14,11 +14,9 @@ def test_accuracy_rule():
     assert not metrics(torch.tensor([float('nan'), 0.0]), ref)['passed']
 
 
-@pytest.mark.parametrize('backend,status', [
-    ('cuda_v2_2', 'KNOWN FAIL'), ('cuda_v2_1', 'KNOWN FAIL'),
-    ('cuda_fused_chunk', 'FAIL'), ('cuda', 'FAIL'),
-])
-def test_gradient_error_is_never_a_pass(monkeypatch, backend, status):
+@pytest.mark.parametrize('backend', ['cuda_fused_chunk', 'cuda'])
+def test_gradient_error_is_never_a_pass(monkeypatch, backend):
+    status = 'FAIL'
     import kla.ops
 
     def reference(*args):
@@ -38,7 +36,7 @@ def test_gradient_error_is_never_a_pass(monkeypatch, backend, status):
     assert 'relL2=' in detail
 
 
-def test_legacy_nan_is_failure(monkeypatch):
+def test_nan_is_failure(monkeypatch):
     import kla.ops
 
     def scan(*args, **kwargs):
@@ -47,4 +45,4 @@ def test_legacy_nan_is_failure(monkeypatch):
 
     monkeypatch.setattr(kla.ops, 'kla_scan', scan)
     monkeypatch.setattr(kla.ops, 'kla_scan_reference', scan)
-    assert cli._gradients('cuda_v2_2', 'cpu')[0] == 'FAIL'
+    assert cli._gradients('cuda', 'cpu')[0] == 'FAIL'

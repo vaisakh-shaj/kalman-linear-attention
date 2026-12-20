@@ -23,8 +23,6 @@ Backend = Literal[
     "triton_unfused_chunk",
     "cuda",
     "cuda_fused_chunk",
-    "cuda_v2_2",
-    "cuda_v2_1",
     "mps",
     "mps_fused_recurrent",
     "mps_fused_chunk",

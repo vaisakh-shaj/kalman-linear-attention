@@ -160,7 +160,7 @@ and point `CUDA_HOME` at the directory containing `bin/nvcc`.
 python -m kla                        # version, device, and what "auto" resolves to
 python -m kla --check-backends       # which backends are usable here, and the "auto" pick
 python -m kla --test-backends all    # run each one's forward and gradients
-python -m kla --test-backends cuda_v2_1   # ...or pin one exact implementation
+python -m kla --test-backends mps_fused_chunk   # ...or pin one exact implementation
 ```
 
 `--check-backends` is a cheap capability probe - it looks for the device, the
@@ -189,12 +189,11 @@ a simple sequential implementation.
 
 The default CUDA backend uses v3 with corrected scalar backward gradients and
 chunk-boundary propagation, built with fast math; `cuda_fused_chunk` pins it.
-Float32 results agree within numerical tolerances, not bit-for-bit. Legacy `cuda_v2_2` and `cuda_v2_1` retain gradient errors and
-remain available for reproducing earlier runs.
+Float32 results agree within numerical tolerances, not bit-for-bit. The legacy
+`cuda_v2_2` and `cuda_v2_1` kernels, which had gradient errors, were removed in
+0.2.0; kla 0.1.0 (tag `v0.1.0`) still has them for reproducing earlier runs.
 
 Accuracy checks share `max_abs_error <= 2e-5 + 2e-4 * max_abs_reference`
 for every backend and input gradient. `PASS` means this strict check passed;
-yellow `KNOWN FAIL` identifies a finite legacy precision-gradient mismatch.
-NaNs and build errors remain failures. Explicit CLI checks exit nonzero for
-known failures too; `all` remains a survey. Pytest tracks the fixed legacy
-gradient cases as strict `xfail`: an unexpected pass requires review.
+anything else, including NaNs and build errors, is a `FAIL`. Explicit CLI checks
+exit nonzero on a failure; `all` remains a survey.

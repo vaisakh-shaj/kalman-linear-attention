@@ -57,7 +57,7 @@ def _families(names: tuple[str, ...]) -> dict[str, list[str]]:
 
 
 from kla.ops.accuracy import INPUT_NAMES as _INPUT_NAMES
-from kla.ops.accuracy import LEGACY, detail, metrics
+from kla.ops.accuracy import detail, metrics
 
 
 def _nvcc() -> str | None:
@@ -231,23 +231,14 @@ def _gradients(backend: str, device: str) -> tuple[str, str]:
 
     rows = []
     failed = False
-    known = False
     for name, got, ref in zip(_INPUT_NAMES, args, refs):
         if got.grad is None or ref.grad is None:
             return "FAIL", f"missing gradient: {name}"
         m = metrics(got.grad, ref.grad)
-        status = "PASS"
-        if not m["passed"]:
-            # Known precision-path defects only; NaNs are always failures.
-            if m["finite"] and backend in LEGACY and name in ("lambda_v", "k", "a", "p"):
-                status = "KNOWN FAIL"
-                known = True
-            else:
-                status = "FAIL"
-                failed = True
+        status = "PASS" if m["passed"] else "FAIL"
+        failed |= not m["passed"]
         rows.append(f"{status} {detail(name, m)}")
-    return ("FAIL" if failed else "KNOWN FAIL" if known else "PASS",
-            "\n".join(rows))
+    return ("FAIL" if failed else "PASS", "\n".join(rows))
 
 
 _CHECKS = (("forward", _forward), ("gradients", _gradients))
@@ -273,7 +264,7 @@ def _test(backend: str, device: str, indent: str) -> bool:
 
         shown = status
         if sys.stdout.isatty() and "NO_COLOR" not in os.environ:
-            color = {"PASS": "32", "KNOWN FAIL": "33", "FAIL": "31"}.get(status, "0")
+            color = {"PASS": "32", "FAIL": "31"}.get(status, "0")
             shown = f"\033[{color}m{status}\033[0m"
         print(f"{indent}{label:<9}  {shown}  {detail}")
     return ok
@@ -320,10 +311,15 @@ def main(
             )
         survey = "all" in test_backends
         selected = list(families) if survey else list(test_backends)
-        from kla.ops.kla_ops import RENAMED_BACKENDS, renamed_backend_error
+        from kla.ops.kla_ops import (
+            REMOVED_BACKENDS,
+            RENAMED_BACKENDS,
+            retired_backend_error,
+        )
 
-        if renamed := [name for name in selected if name in RENAMED_BACKENDS]:
-            raise SystemExit("\n".join(renamed_backend_error(n) for n in renamed))
+        retired = RENAMED_BACKENDS.keys() | REMOVED_BACKENDS.keys()
+        if old := [name for name in selected if name in retired]:
+            raise SystemExit("\n".join(retired_backend_error(n) for n in old))
         unknown = [name for name in selected if name not in targets]
         if unknown:
             raise SystemExit(

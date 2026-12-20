@@ -79,12 +79,12 @@ The CUDA kernels take only the default (unit precision, zero mean) initial
 state and do not return the final state, and support `d_state <= 64`. Every
 other implementation carries the filter state in and out.
 
-### Legacy
+### Removed in 0.2.0
 
-`cuda_v2_2` and `cuda_v2_1` are earlier CUDA kernels with known gradient
-errors (`v2_1` also caps the observation information). They keep their old
-names and remain available for reproducing earlier runs; they are not part of
-the scheme.
+`cuda_v2_2` and `cuda_v2_1` were earlier CUDA kernels with known gradient
+errors (`v2_1` also capped the observation information). They were removed;
+naming one raises an error that points at `cuda_fused_chunk`. kla 0.1.0
+(tag `v0.1.0`) still has them for reproducing earlier runs.
 
 ## Names before 0.2.0
 
@@ -105,8 +105,7 @@ kla 0.1.0 (git tag `v0.1.0`) has the old names and builds:
 | `mps_tiled` | `mps_fused_chunk` |
 | `mps_composed` | `mps_unfused_recurrent` |
 
-`torch`, `triton`, `cuda`, `mps`, `auto` and the two legacy names are
-unchanged.
+`torch`, `triton`, `cuda`, `mps` and `auto` are unchanged.
 
 The scheme and much of this page's wording come from Cameron Barker's
 `restructure` branch (tag `archive/restructure-2026-08-25`), which also adds

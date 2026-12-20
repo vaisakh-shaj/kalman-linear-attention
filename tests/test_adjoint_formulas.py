@@ -3,7 +3,7 @@
 The scalar backwards differentiate the *recurrence* rather than the composed
 Moebius map. That makes the whole backward two reverse affine recurrences
 carrying one scalar each, and it is why such gradients are exact where the
-legacy cuda_v2_* ones are not (see ``kla.ops.accuracy``).
+legacy cuda_v2_* ones, removed in 0.2.0, were not.
 
 On main, the scalar backwards are the triton reverse scan
 (``kla.ops.kernels.triton.tiled_mobius_scan``), the CUDA v3 backward

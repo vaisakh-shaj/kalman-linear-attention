@@ -5,7 +5,6 @@ import torch
 ATOL = 2e-5
 RTOL = 2e-4
 INPUT_NAMES = ("v", "lambda_v", "k", "q", "a", "p")
-LEGACY = ("cuda_v2_1", "cuda_v2_2")
 
 
 class AccuracyMismatch(AssertionError):

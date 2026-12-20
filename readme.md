@@ -157,7 +157,8 @@ KLAConfig(value_rank="full", var_rank="full")  # plain block for MAD
 - **2026-12-20 (0.2.0):** Backend names now follow `<backend>_<fusion>_<implementation>`,
   e.g. `cuda_v3_fast` is now `cuda_fused_chunk`. Old names raise an error naming the
   new one; the standard-math `cuda_v3` build was removed. Same defaults. Version
-  0.1.0 (tag `v0.1.0`) keeps the old names. See [implementations](docs/implementations.md).
+  0.1.0 (tag `v0.1.0`) keeps the old names. The legacy `cuda_v2_1` / `cuda_v2_2` kernels,
+  which had known gradient errors, were removed. See [implementations](docs/implementations.md).
 
 - **2026-09-09:** Updated `backend="cuda"` to use v3 with faster backward computation
   and corrected gradients, including chunk-boundary fixes. Improved initialization
