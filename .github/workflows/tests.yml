@@ -34,7 +34,7 @@ jobs:
       - name: Install
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e . "pytest>=8" "ruff==0.16.3" "pyyaml>=6"
+          pip install -e . "pytest>=8" "ruff==0.16.3" "pyyaml>=6" "pandas>=2" "tqdm>=4"
 
       - name: Lint
         run: ruff check .
