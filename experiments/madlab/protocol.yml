@@ -18,3 +18,18 @@ precision: fp32
 # vocab 256, seq 32, 256 train, 1280 test (the HiLD runs used 16/128/12800/
 # 1280; the ICML table lists 256 test examples).
 task_overrides: {}
+
+# The model: one block at d_model 128 (paper, Model Dimensions table; equal
+# state size S = 2048 across architectures). The paper's text says d_model 256;
+# the table's 128 is used.
+model:
+  d_model: 128
+  n_blocks: 1
+  channel_mixer: swiglu     # "swiglu" (mad-lab's convention) or "none" (the HiLD runs)
+  mlp_ratio: 4.125          # SwiGLU width 352 = mad-lab's 2*128*4/3 rounded up to 16
+  kla:                      # KLAConfig fields; everything else is the default
+    d_state: 8
+    expand: 1.0
+    value_rank: full        # KLAConfig's "plain" block, its MAD preset
+    var_rank: full
+    process_noise_init: 0.01  # paper appendix
