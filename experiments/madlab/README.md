@@ -5,9 +5,9 @@ Training and evaluation of KLA on the six base tasks of the MAD benchmark
 in-context recall, noisy in-context recall, selective copying, compression and
 memorization.
 
-**Status:** skeleton. mad-lab is pinned as a submodule and the boundary to it
-is tested; the task registry, data, models and training script arrive in the
-next pull requests.
+**Status:** mad-lab is pinned as a submodule, and the six tasks and the
+training protocol are registered and checked against the paper. Data, models
+and the training script arrive in the next pull requests.
 
 ## Setup
 
@@ -22,6 +22,8 @@ pytest tests/experiments            # boundary tests
 ```
 experiments/madlab/
   _madlab.py     the only module that touches mad-lab (third_party/mad-lab)
+  tasks.py       the six tasks: mad-lab defaults < configs/tasks/*.yml < overrides
+  protocol.yml   seeds, batch size, optimiser, epochs; deliberate overrides
   data/          generated datasets (gitignored)
   results/       run outputs (gitignored)
 ```
