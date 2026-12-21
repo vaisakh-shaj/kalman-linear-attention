@@ -4,7 +4,7 @@ mad-lab (https://github.com/athms/mad-lab) is not an installable package, so it
 lives here as a git submodule pinned at :data:`MADLAB_COMMIT`, and only two parts
 of it are used: the data generators in ``mad.data`` and the task baselines in
 ``configs/tasks/*.yml``. Everything else under ``experiments/madlab`` reaches
-mad-lab through this module; ``tests/experiments/madlab`` checks that.
+mad-lab through this module.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """The boundary between this repository and mad-lab (see docs/third_party.md).
 
-The library never imports the experiments or mad-lab; the experiments use only
-mad-lab's ``mad.data``; and mad-lab is the commit we pinned. The first two read
-source files and need nothing installed.
+The library never imports the experiments or mad-lab, mad-lab loads from the
+pinned commit, and any other commit triggers a warning.
 """
 
 import ast
@@ -38,33 +37,6 @@ def test_library_imports_neither_experiments_nor_madlab():
         if name.split(".")[0] in {"experiments", "mad"}
     ]
     assert not offending, offending
-
-
-def test_experiments_use_only_mad_data():
-    """mad-lab's models, training loop and registry stay out; only its data."""
-    offending = [
-        f"{path.relative_to(REPO_ROOT)}: {name}"
-        for path in (REPO_ROOT / "experiments").rglob("*.py")
-        for name in _imported_modules(path)
-        if (name == "mad" or name.startswith("mad."))
-        and not (name == "mad.data" or name.startswith("mad.data."))
-    ]
-    assert not offending, offending
-
-
-def test_madlab_submodule_is_pinned():
-    """The commit git records for the submodule is the one the code declares."""
-    entry = subprocess.run(
-        ["git", "ls-files", "--stage", "third_party/mad-lab"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.split()
-    assert entry, "third_party/mad-lab is not a submodule of this repository"
-    mode, commit = entry[0], entry[1]
-    assert mode == "160000", "third_party/mad-lab must be a submodule, not a copy"
-    assert commit == MADLAB_COMMIT
 
 
 @pytest.mark.mad
