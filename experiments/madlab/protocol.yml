@@ -1,0 +1,20 @@
+# Training protocol for the MAD experiments: the one place these values live.
+# Task settings are not here: they are read from mad-lab's configs/tasks/*.yml
+# (see tasks.py). Values follow the ICML 2026 paper's appendix (MADLAB setup).
+
+seeds: [42, 123, 7, 0, 1]   # 5 seeds as in the paper; the first 3 match the HiLD runs
+batch_size: 172
+optimizer: adamw
+lr: 1.0e-3
+weight_decay: 0.0
+scheduler: none
+epochs: 750
+early_stop_patience: 70     # epochs without improvement
+grad_clip: 5.0
+precision: fp32
+
+# Deliberate departures from mad-lab's baseline task settings, each with a reason.
+# None: every task uses mad-lab's baseline exactly. For memorization that is
+# vocab 256, seq 32, 256 train, 1280 test (the HiLD runs used 16/128/12800/
+# 1280; the ICML table lists 256 test examples).
+task_overrides: {}
